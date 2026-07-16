@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐾</text></svg>">
+    <title>Sistema de Gestão de Estoque</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
+</head>
+<body class="bg-gray-100 p-4">
+
+    <div class="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6">
+        
+        <!-- COLUNA 1: FORMULÁRIO -->
+        <div class="bg-white p-6 rounded shadow">
+            <h2 class="text-xl font-bold mb-4">Cadastro de Produto</h2>
+            <form id="prodForm" class="space-y-3">
+                <div class="flex gap-2">
+                    <input type="text" id="id" placeholder="Código de Barras (ID)" class="w-full border p-2 rounded" required>
+                    <button type="button" onclick="iniciarScanner()" class="bg-blue-500 text-white px-3 rounded">📷</button>
+                </div>
+                <input type="text" id="nome" placeholder="Nome do Produto" class="w-full border p-2 rounded" required>
+                <input type="text" id="fabricante" placeholder="Fabricante" class="w-full border p-2 rounded" required>
+                <select id="categoria" class="w-full border p-2 rounded" required>
+                    <option value="">Selecione a Categoria</option>
+                    <option value="Eletrônicos">Eletrônicos</option>
+                    <option value="Alimentos">Alimentos</option>
+                    <option value="Vestuário">Vestuário</option>
+                    <option value="Limpeza">Limpeza</option>
+                </select>
+                <input type="number" id="qtd" placeholder="Quantidade" class="w-full border p-2 rounded" required>
+                
+                <div id="scanner-container" class="hidden relative w-full h-40 bg-black rounded overflow-hidden border-2 border-red-500">
+                    <div id="scanner" class="w-full h-full"></div>
+                    <div class="absolute top-1/2 left-0 w-full h-0.5 bg-red-600 shadow-[0_0_10px_red]"></div>
+                </div>
+                
+                <button type="submit" class="w-full bg-indigo-600 text-white py-2 rounded">Salvar Produto</button>
+            </form>
+        </div>
+
+        <!-- COLUNA 2: LISTAGEM -->
+        <div class="bg-white p-6 rounded shadow">
+            <h2 class="text-xl font-bold mb-4">Estoque</h2>
+            <table class="w-full text-left">
+                <thead><tr><th>ID</th><th>Nome</th><th>Qtd</th><th>Ações</th></tr></thead>
+                <tbody id="tabela"></tbody>
+            </table>
+            <button onclick="gerarRelatorioGeral()" class="w-full mt-4 bg-green-600 text-white py-2 rounded">Relatório Geral</button>
+        </div>
+    </div>
+
+    <script>
+        let estoque = JSON.parse(localStorage.getItem('estoque')) || [];
+        const container = document.getElementById('scanner-container');
+
+        // --- SALVAR/ATUALIZAR ---
+        document.getElementById('prodForm').onsubmit = (e) => {
+            e.preventDefault();
+            const id = document.getElementById('id').value;
+            const novo = { 
+                id, 
+                nome: document.getElementById('nome').value, 
+                fabricante: document.getElementById('fabricante').value,
+                categoria: document.getElementById('categoria').value,
+                qtd: parseInt(document.getElementById('qtd').value) 
+            };
+            const index = estoque.findIndex(p => p.id === id);
+            index > -1 ? estoque[index] = novo : estoque.push(novo);
+            localStorage.setItem('estoque', JSON.stringify(estoque));
+            render();
+            e.target.reset();
+        };
+
+        // --- SCANNER CORRIGIDO ---
+        function iniciarScanner() {
+            container.classList.remove('hidden');
+            Quagga.init({
+                inputStream: {
+                    name: "Live",
+                    type: "LiveStream",
+                    target: document.querySelector('#scanner'),
+                    constraints: { facingMode: "environment" } // Prioriza câmera traseira
+                },
+                decoder: { readers: ["ean_reader", "code_128_reader", "upc_reader"] },
+                locate: true
+            }, (err) => {
+                if (!err) Quagga.start();
+            });
+
+            Quagga.onDetected((data) => {
+                document.getElementById('id').value = data.codeResult.code;
+                pararScanner();
+            });
+        }
+
+        function pararScanner() {
+            Quagga.stop();
+            container.classList.add('hidden');
+        }
+
+        // --- RELATÓRIOS ---
+        function gerarRelatorioProduto(id) {
+            const p = estoque.find(x => x.id === id);
+            alert(`Ficha Técnica:\nID: ${p.id}\nProduto: ${p.nome}\nFabricante: ${p.fabricante}\nCategoria: ${p.categoria}\nQtd: ${p.qtd}`);
+        }
+
+        function gerarRelatorioGeral() {
+            const totalItens = estoque.reduce((acc, p) => acc + p.qtd, 0);
+            alert(`Relatório Geral:\nTotal de Produtos: ${estoque.length}\nQuantidade Total: ${totalItens}`);
+        }
+
+        function render() {
+            const tbody = document.getElementById('tabela');
+            tbody.innerHTML = estoque.map(p => `
+                <tr class="border-b">
+                    <td>${p.id}</td><td>${p.nome}</td><td>${p.qtd}</td>
+                    <td>
+                        <button onclick="gerarRelatorioProduto('${p.id}')">📄</button>
+                        <button onclick="excluir('${p.id}')">🗑️</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        window.excluir = (id) => {
+            estoque = estoque.filter(p => p.id !== id);
+            localStorage.setItem('estoque', JSON.stringify(estoque));
+            render();
+        };
+
+        render();
+    </script>
+</body>
+</html>
